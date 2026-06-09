@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Atlas Dark - Mapa Mundial com GPS e Busca</title>
+    <!-- Leaflet CSS e JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Leaflet geocoding (controle de busca) -->
+    <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+    <!-- Font Awesome para ícones -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0a0f1e;
+            color: #eef4ff;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* Container principal */
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            width: 100%;
+            position: relative;
+        }
+
+        /* Barra superior escura com gradiente */
+        .top-bar {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            backdrop-filter: blur(10px);
+            padding: 12px 20px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            border-bottom: 1px solid #334155;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-area i {
+            font-size: 28px;
+            color: #3b82f6;
+            text-shadow: 0 0 5px #1e40af;
+        }
+
+        .logo-area h1 {
+            font-size: 1.3rem;
+            font-weight: 600;
+            letter-spacing: 1px;
+            background: linear-gradient(135deg, #c084fc, #60a5fa);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        /* Campo de busca estilizado */
+        .search-wrapper {
+            flex: 2;
+            min-width: 240px;
+            max-width: 450px;
+            position: relative;
+        }
+
+        .search-input-group {
+            display: flex;
+            background: #1e293b;
+            border-radius: 48px;
+            border: 1px solid #334155;
+            overflow: hidden;
+            transition: all 0.2s ease;
+        }
+
+        .search-input-group:focus-within {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 2px rgba(59,130,246,0.3);
+        }
+
+        .search-input-group i {
+            padding: 12px 0 12px 16px;
+            color: #94a3b8;
+            font-size: 1rem;
+        }
+
+        #searchInput {
+            flex: 1;
+            background: transparent;
+            border: none;
+            padding: 12px 8px 12px 4px;
+            color: #f1f5f9;
+            font-size: 0.95rem;
+            outline: none;
+        }
+
+        #searchInput::placeholder {
+            color: #64748b;
+            font-weight: 400;
+        }
+
+        #searchBtn {
+            background: #2d3a5e;
+            border: none;
+            color: white;
+            padding: 0 18px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.85rem;
+        }
+
+        #searchBtn:hover {
+            background: #3b82f6;
+        }
+
+        /* Botões de ação */
+        .action-buttons {
+            display: flex;
+            gap: 12px;
+        }
+
+        .dark-btn {
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #cbd5e1;
+            padding: 8px 16px;
+            border-radius: 32px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .dark-btn:hover {
+            background: #2d3a5e;
+            color: white;
+            border-color: #5b6e8c;
+        }
+
+        /* Container do mapa */
+        .map-container {
+            flex: 1;
+            position: relative;
+            background: #020617;
+        }
+
+        #worldMap {
+            height: 100%;
+            width: 100%;
+            z-index: 1;
+        }
+
+        /* Estilização do mapa para tema escuro (leaflet) */
+        .leaflet-container {
+            background: #0a0f1e;
+        }
+
+        /* Customização dos controles Leaflet para dark mode */
+        .leaflet-control-zoom a,
+        .leaflet-control-attribution {
+            background-color: #1e293b !important;
+            color: #cbd5e6 !important;
+            border-color: #334155 !important;
+        }
+
+        .leaflet-control-zoom a:hover {
+            background-color: #2d3a5e !important;
+        }
+
+        .leaflet-control-attribution {
+            background: #0f172aee !important;
+            font-size: 9px;
+        }
+
+        /* Controle de geocoder personalizado (busca integrada) */
+        .leaflet-control-geocoder {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 28px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+        }
+
+        .leaflet-control-geocoder-icon {
+            background-color: #1e293b;
+            border-radius: 28px;
+        }
+
+        .leaflet-control-geocoder-form input {
+            background: #0f172a;
+            color: white;
+            border: none;
+        }
+
+        /* Status GPS e coordenadas */
+        .gps-status {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: #0f172ae6;
+            backdrop-filter: blur(8px);
+            padding: 8px 16px;
+            border-radius: 32px;
+            font-size: 0.75rem;
+            font-family: monospace;
+            z-index: 1000;
+            border-left: 3px solid #3b82f6;
+            pointer-events: none;
+            color: #cbd5f0;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+
+        .info-marker {
+            font-weight: 500;
+        }
+
+        /* modal de localização não suportada (caso necessário) */
+        .toast-msg {
+            position: fixed;
+            bottom: 80px;
+            left: 20px;
+            background: #1e293bdd;
+            backdrop-filter: blur(12px);
+            padding: 6px 14px;
+            border-radius: 24px;
+            font-size: 0.8rem;
+            border-left: 3px solid #f97316;
+            z-index: 1100;
+            color: #ffedd5;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+
+        /* responsivo */
+        @media (max-width: 650px) {
+            .top-bar {
+                flex-direction: column;
+                align-items: stretch;
+                padding: 12px;
+            }
+            .search-wrapper {
+                max-width: 100%;
+            }
+            .action-buttons {
+                justify-content: space-between;
+            }
+            .logo-area h1 {
+                font-size: 1.1rem;
+            }
+            .gps-status {
+                bottom: 12px;
+                right: 12px;
+                font-size: 0.65rem;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <div class="top-bar">
+        <div class="logo-area">
+            <i class="fas fa-globe-americas"></i>
+            <h1>Atlas Dark | GPS World</h1>
+        </div>
+        <div class="search-wrapper">
+            <div class="search-input-group">
+                <i class="fas fa-search"></i>
+                <input type="text" id="searchInput" placeholder="Pesquisar país, cidade, ponto turístico... ex: Brasil, Tóquio, Paris" autocomplete="off">
+                <button id="searchBtn"><i class="fas fa-location-dot"></i> Buscar</button>
+            </div>
+        </div>
+        <div class="action-buttons">
+            <button id="gpsBtn" class="dark-btn"><i class="fas fa-crosshairs"></i> Minha Localização</button>
+            <button id="resetViewBtn" class="dark-btn"><i class="fas fa-map"></i> Resetar Mapa</button>
+        </div>
+    </div>
+    <div class="map-container">
+        <div id="worldMap"></div>
+        <div id="gpsCoordDisplay" class="gps-status">
+            <i class="fas fa-satellite-dish"></i> <span id="coordText">Aguardando GPS...</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ---------------------------- CONFIGURAÇÃO DO MAPA (TEMA ESCURO) ----------------------------
+    // Inicialização do mapa, centro mundial: Lat 20, Lon 0 (visão global)
+    let map = L.map('worldMap').setView([20, 0], 2);
+
+    // Tile Layer Dark Mode - Estilo "CartoDB Dark" ou similar, excelente para tema escuro
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; CartoDB',
+        subdomains: 'abcd',
+        maxZoom: 18,
+        minZoom: 1,
+        className: 'dark-map-tiles'
+    }).addTo(map);
+
+    // Marcador padrão customizado com ícone minimalista (opcional)
+    let defaultIcon = L.divIcon({
+        className: 'custom-marker',
+        html: '<i class="fas fa-map-marker-alt" style="color: #f97316; font-size: 24px; text-shadow: 0 0 4px black;"></i>',
+        iconSize: [24, 24],
+        popupAnchor: [0, -12]
+    });
+    
+    // Marcador para localização atual do usuário (GPS)
+    let userMarker = null;
+    let userCircle = null; // círculo de precisão
+    
+    // Variável para armazenar o último resultado de busca (para usar no reset de forma amigável)
+    let lastSearchMarker = null;
+
+    // ---------------------------- FUNÇÃO AUXILIAR: TOAST (mensagem rápida) ----------------------------
+    function showMessage(text, isError = false) {
+        let existing = document.querySelector('.toast-msg');
+        if(existing) existing.remove();
+        let toast = document.createElement('div');
+        toast.className = 'toast-msg';
+        toast.innerHTML = `<i class="fas ${isError ? 'fa-exclamation-triangle' : 'fa-info-circle'}"></i> ${text}`;
+        document.body.appendChild(toast);
+        setTimeout(() => {
+            if(toast) toast.style.opacity = '0';
+            setTimeout(() => { if(toast) toast.remove(); }, 500);
+        }, 2800);
+    }
+
+    // ---------------------------- FUNÇÃO PARA IR PARA COORDENADAS E MARCAR ----------------------------
+    function flyToLocation(lat, lng, zoomLevel = 10, popupText = null) {
+        if (!lat || !lng) return false;
+        map.flyTo([lat, lng], zoomLevel, {
+            duration: 1.2,
+            animate: true
+        });
+        
+        // Remover marcador anterior de busca (se houver)
+        if (lastSearchMarker) {
+            map.removeLayer(lastSearchMarker);
+            lastSearchMarker = null;
+        }
+        
+        // Adicionar novo marcador de busca com popup
+        let markerIcon = L.divIcon({
+            className: 'search-marker',
+            html: '<i class="fas fa-flag-checkered" style="color: #3b82f6; font-size: 28px; filter: drop-shadow(0 2px 4px black);"></i>',
+            iconSize: [28, 28],
+            popupAnchor: [0, -14]
+        });
+        
+        lastSearchMarker = L.marker([lat, lng], { icon: markerIcon }).addTo(map);
+        let popupContent = popupText ? popupText : `📍 Localização: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        lastSearchMarker.bindPopup(popupContent).openPopup();
+        return true;
+    }
+    
+    // ---------------------------- BUSCA POR TEXTO (PAÍSES, CIDADES, LOCAIS) USANDO NOMINATIM (OPENSTREETMAP) ----------------------------
+    async function searchLocation(query) {
+        if (!query.trim()) {
+            showMessage("Digite um país, cidade ou ponto de interesse.", true);
+            return false;
+        }
+        // Mostrar feedback
+        showMessage(`Buscando por "${query}"...`);
+        try {
+            // API Nominatim grátis e robusta, limitada a 1 request por segundo, mas para uso casual é perfeita
+            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1&addressdetails=1&accept-language=pt`;
+            const response = await fetch(url, {
+                headers: {
+                    'User-Agent': 'AtlasDarkApp/1.0 (contato@exemplo.com)'
+                }
+            });
+            const data = await response.json();
+            if (!data || data.length === 0) {
+                showMessage(`Nenhum resultado para: "${query}". Tente outro nome.`, true);
+                return false;
+            }
+            const result = data[0];
+            const lat = parseFloat(result.lat);
+            const lon = parseFloat(result.lon);
+            const displayName = result.display_name.split(',')[0]; // nome principal
+            const country = result.address?.country || '';
+            const city = result.address?.city || result.address?.town || result.address?.village || '';
+            let popupHtml = `<b>${displayName}</b><br>`;
+            if (city) popupHtml += `📍 ${city}<br>`;
+            if (country) popupHtml += `🗺️ ${country}<br>`;
+            popupHtml += `🎯 Coord: ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+            
+            flyToLocation(lat, lon, 12, popupHtml);
+            showMessage(`✔️ Localizado: ${displayName}`);
+            return true;
+        } catch (error) {
+            console.error(error);
+            showMessage("Erro na busca. Verifique sua conexão.", true);
+            return false;
+        }
+    }
+    
+    // ---------------------------- GPS / LOCALIZAÇÃO ATUAL DO USUÁRIO ----------------------------
+    function getCurrentGPS() {
+        if (!navigator.geolocation) {
+            showMessage("Seu navegador não suporta Geolocalização.", true);
+            document.getElementById("coordText").innerHTML = "GPS não suportado";
+            return;
+        }
+        showMessage("Obtendo localização... permita o acesso ao GPS.");
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+                const accuracy = position.coords.accuracy; // em metros
+                // Atualizar texto na barra inferior
+                document.getElementById("coordText").innerHTML = `Lat: ${lat.toFixed(5)} | Lng: ${lng.toFixed(5)} | ±${Math.round(accuracy)}m`;
+                
+                // Se já existe marcador de usuário, remove
+                if (userMarker) map.removeLayer(userMarker);
+                if (userCircle) map.removeLayer(userCircle);
+                
+                // Marcador personalizado GPS (ícone azul pulsante)
+                let gpsIcon = L.divIcon({
+                    className: 'gps-marker',
+                    html: '<i class="fas fa-street-view" style="color: #22c55e; font-size: 28px; filter: drop-shadow(0 0 4px #14532d);"></i>',
+                    iconSize: [28, 28],
+                    popupAnchor: [0, -14]
+                });
+                userMarker = L.marker([lat, lng], { icon: gpsIcon }).addTo(map);
+                userMarker.bindPopup(`<b>Você está aqui</b><br>📍 ${lat.toFixed(6)} , ${lng.toFixed(6)}<br>📏 Precisão ~${Math.round(accuracy)}m`).openPopup();
+                
+                // círculo de precisão (raio)
+                userCircle = L.circle([lat, lng], {
+                    radius: accuracy,
+                    color: '#3b82f6',
+                    weight: 1,
+                    fillColor: '#3b82f6',
+                    fillOpacity: 0.15
+                }).addTo(map);
+                
+                // Centralizar mapa com zoom mais próximo
+                map.flyTo([lat, lng], 15, { duration: 1 });
+                showMessage("Localização atual carregada com sucesso!");
+            },
+            (error) => {
+                let msg = "";
+                switch(error.code) {
+                    case error.PERMISSION_DENIED: msg = "Permissão de localização negada."; break;
+                    case error.POSITION_UNAVAILABLE: msg = "Localização indisponível."; break;
+                    case error.TIMEOUT: msg = "Tempo limite excedido."; break;
+                    default: msg = "Erro desconhecido de GPS.";
+                }
+                showMessage(`Erro GPS: ${msg}`, true);
+                document.getElementById("coordText").innerHTML = "GPS indisponível";
+                console.warn(error);
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+    }
+    
+    // ---------------------------- RESETAR MAPA (VISTA GLOBAL COM TEMA DARK) ----------------------------
+    function resetMapView() {
+        map.flyTo([20, 0], 2, { duration: 1.2 });
+        // Opcional: não remover marcadores de busca ou usuário, mas pode remover marcadores de busca para limpar?
+        if (lastSearchMarker) {
+            map.removeLayer(lastSearchMarker);
+            lastSearchMarker = null;
+        }
+        // Não removemos o userMarker para manter GPS se ele existir, mas talvez queira manter a localização.
+        // Apenas centraliza o mundo.
+        showMessage("Vista global restaurada");
+    }
+    
+    // ---------------------------- EVENTOS E INICIALIZAÇÃO ----------------------------
+    // Botão de busca
+    const searchBtn = document.getElementById('searchBtn');
+    const searchInput = document.getElementById('searchInput');
+    
+    searchBtn.addEventListener('click', () => {
+        const query = searchInput.value.trim();
+        if (query === "") {
+            showMessage("Digite o nome de um país, cidade ou local para buscar.", true);
+            return;
+        }
+        searchLocation(query);
+    });
+    
+    // Permitir buscar pressionando Enter
+    searchInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            searchBtn.click();
+        }
+    });
+    
+    // Botão GPS
+    const gpsBtn = document.getElementById('gpsBtn');
+    gpsBtn.addEventListener('click', () => {
+        getCurrentGPS();
+    });
+    
+    // Botão Resetar mapa
+    const resetBtn = document.getElementById('resetViewBtn');
+    resetBtn.addEventListener('click', () => {
+        resetMapView();
+    });
+    
+    // Adicionar também controle de geocoder do leaflet como alternativa (opcional, mas mantém padrão)
+    // Integração com leaflet-control-geocoder como extensão na lateral (já incluso via CDN)
+    // Configuramos um geocoder extra elegante e no mesmo estilo escuro para manter a experiência de busca adicional.
+    // Isso fornece uma segunda forma de busca (interface alternativa)
+    const geocoderControl = L.Control.geocoder({
+        defaultMarkGeocode: false, // para controlar manualmente evitando duplicatas
+        placeholder: 'Buscar local...',
+        errorMessage: 'Nada encontrado',
+        showResultIcons: true,
+        collapsed: false,
+        position: 'topright'
+    }).addTo(map);
+    
+    // Sobrescrever o comportamento padrão do geocoder para integrar com nosso sistema de marcadores
+    geocoderControl.markGeocode = function(result) {
+        const center = result.geocode.center;
+        const lat = center.lat;
+        const lng = center.lng;
+        const name = result.geocode.name;
+        let popupDetail = `<b>${name}</b><br>📍 Coord: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        if (result.geocode.properties?.country) popupDetail += `<br>País: ${result.geocode.properties.country}`;
+        flyToLocation(lat, lng, 13, popupDetail);
+        return this;
+    };
+    
+    // Ajustar Leaflet geocoder para não criar marcadores duplicados conflitantes, já que flyToLocation trata.
+    // Também alteramos o estilo de alguns elementos do geocoder para manter o escuro.
+    // Aplicação final adicional: Marcar países manualmente? O buscador já atende continentes e países.
+    
+    // Adicionar também pequeno marcador amigável no carregamento da página (global)
+    // Mostrar uma mensagem de boas vindas no mapa
+    setTimeout(() => {
+        showMessage("Bem-vindo ao Atlas Dark! Use a busca para explorar países e cidades.");
+    }, 500);
+    
+    // Caso o usuário queira ver exemplo: Ao clicar no mapa, mostrar coordenadas (tooltip extra opcional não obrigatório)
+    map.on('click', function(e) {
+        let latlng = e.latlng;
+        let coordMsg = `Coordenadas: ${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)} (clique direito p/ copiar)`;
+        // Criar popup temporário no clique
+        let tempPopup = L.popup()
+            .setLatLng(latlng)
+            .setContent(`📌 ${coordMsg}`)
+            .openOn(map);
+        setTimeout(() => {
+            try { map.closePopup(tempPopup); } catch(e) {}
+        }, 1800);
+    });
+    
+    // Ajuste de performance e resize
+    window.addEventListener('resize', () => {
+        setTimeout(() => map.invalidateSize(), 200);
+    });
+    
+    // Inicializar mapa e se possível já tentar obter localização automática? (opcional mas não intrusivo)
+    // Pedir com um pequeno atraso para não sobrecarregar: Pergunta se usuário quer localização? deixamos manual pelo botão.
+    // Mas se quiser experiência mais fluida, podemos tentar 1 vez com silêncio apenas se ativado ou mostrar dica.
+    console.log("Dark Map App pronto | Suporte a todos os países e busca global via Nominatim");
+    
+    // Pequena correção para tiles em zoom máximo e compatibilidade
+    map.attributionControl.setPrefix('<span style="color:#8b9dc3;">AtlasDark | Dados OSM</span>');
+    
+    // Pré carregar algumas bordas para evitar quebra de estilo
+    const style = document.createElement('style');
+    style.textContent = `
+        .custom-marker i, .search-marker i, .gps-marker i {
+            filter: drop-shadow(0 1px 2px rgba(0,0,0,0.6));
+        }
+        .leaflet-popup-content-wrapper {
+            background: #1e293b;
+            color: #e2e8f0;
+            border-radius: 16px;
+            border-left: 3px solid #3b82f6;
+        }
+        .leaflet-popup-tip {
+            background: #1e293b;
+        }
+        .leaflet-control-geocoder {
+            background-color: #0f172a;
+            border-radius: 32px;
+        }
+        .leaflet-control-geocoder-form input {
+            background: #1e293b !important;
+            color: #f1f5f9 !important;
+        }
+        .leaflet-control-geocoder-options {
+            background-color: #0f172a;
+            color: white;
+            border-color: #334155;
+        }
+        .leaflet-control-geocoder-option-disabled {
+            color: #94a3b8;
+        }
+    `;
+    document.head.appendChild(style);
+    
+    // Ao final, verificar se o Leaflet geocoder está carregado, não há conflito.
+    // Exibir pequena nota de demonstração da busca por países como "França", "Japão", "Austrália"
+    // ------- Lista rápida de sugestões para usuário ----
+    const suggestions = ["Brasil", "Estados Unidos", "Portugal", "África do Sul", "Austrália", "Japão", "Egito", "Islândia"];
+    let suggestionIndex = 0;
+    // Opcional: mudar placeholder dinamicamente para dicas
+    setInterval(() => {
+        if(!searchInput.matches(':focus')) {
+            let next = suggestions[suggestionIndex % suggestions.length];
+            searchInput.placeholder = `Ex: ${next}, cidade ou país...`;
+            suggestionIndex++;
+        }
+    }, 5000);
+    
+    // Caso queira mostrar de modo discreto algumas coordenadas famosas? só para UX.
+    // Tudo pronto!
+</script>
+</body>
+</html>
